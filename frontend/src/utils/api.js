@@ -124,7 +124,15 @@ export const trashApi = {
 
 // ── Backup / S3 ──
 export const backupApi = {
-  exportJson: () => window.open('/api/backup/export/json', '_blank'),
+  exportJson: async () => {
+    const blob = await api.get('/backup/export/json', { responseType: 'blob' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `promptly-export-${new Date().toISOString().replace(/[:.]/g, '-')}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  },
   importJson: (data, merge = false) => api.post(`/backup/import/json?merge=${merge}`, data),
   s3Upload: () => api.post('/backup/s3/upload'),
   s3List: () => api.get('/backup/s3/list'),
