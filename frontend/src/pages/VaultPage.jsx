@@ -212,8 +212,12 @@ export default function VaultPage() {
       setForm({ label: entry.label, name: entry.name, values: nextValues, description: entry.description || '', type: entry.type })
       setShowValues(nextValues.map(() => false))
     } catch (err) {
-      toast.error(err.message)
-      closeModal()
+      // Decrypt can fail if the entry was created with a different encryption key
+      // (e.g. API_KEY changed). Keep the modal open with empty values so the user
+      // can still update metadata and re-enter their secrets.
+      toast.error('Could not decrypt existing values — please re-enter them')
+      setForm(f => ({ ...f, values: [emptyValueRow()] }))
+      setShowValues([true])
     } finally {
       setLoadingValues(false)
     }

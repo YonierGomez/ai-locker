@@ -114,7 +114,12 @@ router.get('/:id/reveal', async (req, res) => {
     const db = getDb();
     const entry = await db('vault').where({ id: req.params.id }).whereNull('deleted_at').first();
     if (!entry) return res.status(404).json({ error: 'Entry not found' });
-    res.json({ values: getStoredValues(entry) });
+    try {
+      res.json({ values: getStoredValues(entry) });
+    } catch (decryptErr) {
+      // Auth tag mismatch — entry was encrypted with a different key (e.g. API_KEY changed)
+      return res.status(422).json({ error: 'Could not decrypt entry — it may have been encrypted with a different key' });
+    }
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
