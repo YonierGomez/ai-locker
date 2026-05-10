@@ -10,7 +10,7 @@ import toast from 'react-hot-toast'
 import { formatDistanceToNow, format, isToday, isYesterday, isThisWeek, isThisMonth } from 'date-fns'
 import {
   StickyNote, Plus, Search, Star, Trash2, Edit3, X,
-  LayoutGrid, List, Pin, Kanban, Clock, Columns2, Check, MousePointer,
+  LayoutGrid, List, Pin, Kanban, Clock, Columns2, Check, MousePointer, Eye, EyeOff,
 } from 'lucide-react'
 
 // ── Color presets ──────────────────────────────────────────────
@@ -40,10 +40,40 @@ function stripMarkdown(md) {
     .trim()
 }
 
+const HIDDEN_PREVIEW = '••••• •••• •••••'
+
+function getNotePreview(note) {
+  return stripMarkdown(note?.content || '')
+}
+
+function NotePreviewBlock({ note, lines = 3, textStyle = {}, hiddenStyle = {}, as = 'p' }) {
+  const preview = getNotePreview(note)
+  if (!note?.is_content_hidden && !preview) return null
+
+  const PreviewTag = as
+  const baseStyle = {
+    overflow: 'hidden',
+    display: '-webkit-box',
+    WebkitLineClamp: lines,
+    WebkitBoxOrient: 'vertical',
+  }
+
+  if (note?.is_content_hidden) {
+    return (
+      <div style={{ ...baseStyle, ...textStyle, ...hiddenStyle, userSelect: 'none', filter: 'blur(4px)' }}>
+        {HIDDEN_PREVIEW}
+      </div>
+    )
+  }
+
+  return <PreviewTag style={{ ...baseStyle, ...textStyle }}>{preview}</PreviewTag>
+}
+
 // ── Note Card (grid view) ──────────────────────────────────────
-function NoteCard({ note, onFavorite, onPin, onEdit, onDelete, onView, selectable, selected, onSelect }) {
+function NoteCard({ note, onFavorite, onPin, onToggleHide, onEdit, onDelete, onView, selectable, selected, onSelect }) {
   const color = note.color || '#FFD60A'
-  const preview = stripMarkdown(note.content)
+  const preview = getNotePreview(note)
+  const hasPreview = note.is_content_hidden || !!preview
   const timeAgo = note.updated_at ? formatDistanceToNow(new Date(note.updated_at), { addSuffix: true }) : ''
 
   return (
@@ -95,6 +125,10 @@ function NoteCard({ note, onFavorite, onPin, onEdit, onDelete, onView, selectabl
               <Pin size={14} color={note.is_pinned ? color : 'rgba(255,255,255,0.5)'} fill={note.is_pinned ? color : 'none'} />
             </button>
             <button className="btn-icon" style={{ width: 32, height: 32 }}
+              onClick={e => { e.stopPropagation(); onToggleHide?.(note.id) }} title={note.is_content_hidden ? 'Show content' : 'Hide content'}>
+              {note.is_content_hidden ? <Eye size={14} color="rgba(255,255,255,0.7)" /> : <EyeOff size={14} color="rgba(255,255,255,0.5)" />}
+            </button>
+            <button className="btn-icon" style={{ width: 32, height: 32 }}
               onClick={e => { e.stopPropagation(); onEdit?.(note) }} title="Edit">
               <Edit3 size={14} color="rgba(255,255,255,0.5)" />
             </button>
@@ -107,15 +141,14 @@ function NoteCard({ note, onFavorite, onPin, onEdit, onDelete, onView, selectabl
       </div>
 
       {/* Preview */}
-      {preview && (
+      {hasPreview && (
         <div style={{ padding: '0 14px 10px' }}>
-          <p style={{
-            fontSize: 12.5, lineHeight: 1.65, color: 'var(--text-secondary)', margin: 0,
-            overflow: 'hidden', display: '-webkit-box',
-            WebkitLineClamp: 3, WebkitBoxOrient: 'vertical',
-          }}>
-            {preview}
-          </p>
+          <NotePreviewBlock
+            note={note}
+            lines={3}
+            textStyle={{ fontSize: 12.5, lineHeight: 1.65, color: 'var(--text-secondary)', margin: 0 }}
+            hiddenStyle={{ fontSize: 12.5, lineHeight: 1.65, color: 'var(--text-secondary)', margin: 0 }}
+          />
         </div>
       )}
 
@@ -147,9 +180,10 @@ function noteRotation(id) {
 }
 
 // ── Board Card (sticky note style) ────────────────────────────
-function NoteBoardCard({ note, onFavorite, onPin, onEdit, onDelete, onView, selectable, selected, onSelect }) {
+function NoteBoardCard({ note, onFavorite, onPin, onToggleHide, onEdit, onDelete, onView, selectable, selected, onSelect }) {
   const color = note.color || '#FFD60A'
-  const preview = stripMarkdown(note.content)
+  const preview = getNotePreview(note)
+  const hasPreview = note.is_content_hidden || !!preview
   const rotation = noteRotation(note.id)
   const timeAgo = note.updated_at ? formatDistanceToNow(new Date(note.updated_at), { addSuffix: true }) : ''
   const [hovered, setHovered] = useState(false)
@@ -207,7 +241,7 @@ function NoteBoardCard({ note, onFavorite, onPin, onEdit, onDelete, onView, sele
       )}
 
       {/* Title */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, marginBottom: preview ? 8 : 0 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, marginBottom: hasPreview ? 8 : 0 }}>
         <span style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.3, flex: 1, color: 'var(--text-primary)' }}>
           {note.title}
         </span>
@@ -215,15 +249,13 @@ function NoteBoardCard({ note, onFavorite, onPin, onEdit, onDelete, onView, sele
       </div>
 
       {/* Preview */}
-      {preview && (
-        <p style={{
-          fontSize: 12, lineHeight: 1.6, color: 'var(--text-secondary)',
-          overflow: 'hidden', display: '-webkit-box',
-          WebkitLineClamp: 4, WebkitBoxOrient: 'vertical',
-          margin: 0,
-        }}>
-          {preview}
-        </p>
+      {hasPreview && (
+        <NotePreviewBlock
+          note={note}
+          lines={4}
+          textStyle={{ fontSize: 12, lineHeight: 1.6, color: 'var(--text-secondary)', margin: 0 }}
+          hiddenStyle={{ fontSize: 12, lineHeight: 1.6, color: 'var(--text-secondary)', margin: 0 }}
+        />
       )}
 
       {/* Footer */}
@@ -236,6 +268,9 @@ function NoteBoardCard({ note, onFavorite, onPin, onEdit, onDelete, onView, sele
             </button>
             <button className="btn-icon" style={{ width: 28, height: 28 }} onClick={() => onFavorite?.(note.id)}>
               <Star size={14} color={note.is_favorite ? 'var(--yellow)' : 'rgba(255,255,255,0.65)'} fill={note.is_favorite ? 'var(--yellow)' : 'none'} />
+            </button>
+            <button className="btn-icon" style={{ width: 28, height: 28 }} onClick={() => onToggleHide?.(note.id)}>
+              {note.is_content_hidden ? <Eye size={14} color="rgba(255,255,255,0.7)" /> : <EyeOff size={14} color="rgba(255,255,255,0.65)" />}
             </button>
             <button className="btn-icon" style={{ width: 28, height: 28 }} onClick={() => onEdit?.(note)}>
               <Edit3 size={14} color="rgba(255,255,255,0.65)" />
@@ -251,9 +286,10 @@ function NoteBoardCard({ note, onFavorite, onPin, onEdit, onDelete, onView, sele
 }
 
 // ── Post-it Wall card ────────────────────────────────────────
-function NotePostItCard({ note, onFavorite, onPin, onEdit, onDelete, onView, selectable, selected, onSelect }) {
+function NotePostItCard({ note, onFavorite, onPin, onToggleHide, onEdit, onDelete, onView, selectable, selected, onSelect }) {
   const color = note.color || '#FFD60A'
-  const preview = stripMarkdown(note.content)
+  const preview = getNotePreview(note)
+  const hasPreview = note.is_content_hidden || !!preview
   const rotation = noteRotation(note.id) * 0.5
   const timeAgo = note.updated_at ? formatDistanceToNow(new Date(note.updated_at), { addSuffix: true }) : ''
   const ink = 'rgba(0,0,0,0.82)'
@@ -321,7 +357,7 @@ function NotePostItCard({ note, onFavorite, onPin, onEdit, onDelete, onView, sel
         }} />
 
         {/* Title */}
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 5, marginBottom: preview ? 8 : 4 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 5, marginBottom: hasPreview ? 8 : 4 }}>
           {note.is_pinned && <Pin size={10} color={ink} fill={ink} style={{ flexShrink: 0, marginTop: 2 }} />}
           <span style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.35, color: ink, flex: 1, wordBreak: 'break-word' }}>
             {note.title}
@@ -330,14 +366,13 @@ function NotePostItCard({ note, onFavorite, onPin, onEdit, onDelete, onView, sel
         </div>
 
         {/* Preview */}
-        {preview && (
-          <p style={{
-            fontSize: 11.5, lineHeight: 1.65, color: inkLight, margin: '0 0 10px',
-            overflow: 'hidden', display: '-webkit-box',
-            WebkitLineClamp: 4, WebkitBoxOrient: 'vertical',
-          }}>
-            {preview}
-          </p>
+        {hasPreview && (
+          <NotePreviewBlock
+            note={note}
+            lines={4}
+            textStyle={{ fontSize: 11.5, lineHeight: 1.65, color: inkLight, margin: '0 0 10px' }}
+            hiddenStyle={{ fontSize: 11.5, lineHeight: 1.65, color: inkLight, margin: '0 0 10px' }}
+          />
         )}
 
         {/* Footer */}
@@ -355,6 +390,7 @@ function NotePostItCard({ note, onFavorite, onPin, onEdit, onDelete, onView, sel
               {[
                 { onClick: () => onPin?.(note.id), icon: <Pin size={14} color={note.is_pinned ? ink : 'rgba(0,0,0,0.45)'} fill={note.is_pinned ? ink : 'none'} /> },
                 { onClick: () => onFavorite?.(note.id), icon: <Star size={14} color={note.is_favorite ? 'rgba(140,70,0,0.9)' : 'rgba(0,0,0,0.45)'} fill={note.is_favorite ? 'rgba(140,70,0,0.9)' : 'none'} /> },
+                { onClick: () => onToggleHide?.(note.id), icon: note.is_content_hidden ? <Eye size={14} color="rgba(0,0,0,0.55)" /> : <EyeOff size={14} color="rgba(0,0,0,0.45)" /> },
                 { onClick: () => onEdit?.(note), icon: <Edit3 size={14} color="rgba(0,0,0,0.45)" /> },
                 { onClick: () => onDelete?.(note.id), icon: <Trash2 size={14} color="rgba(140,0,25,0.7)" /> },
               ].map((btn, i) => (
@@ -406,9 +442,10 @@ function groupByDate(notes) {
 }
 
 // ── Timeline Note Item ────────────────────────────────────────
-function NoteTimelineItem({ note, onFavorite, onPin, onEdit, onDelete, onView, selectable, selected, onSelect }) {
+function NoteTimelineItem({ note, onFavorite, onPin, onToggleHide, onEdit, onDelete, onView, selectable, selected, onSelect }) {
   const color = note.color || '#FFD60A'
-  const preview = stripMarkdown(note.content)
+  const preview = getNotePreview(note)
+  const hasPreview = note.is_content_hidden || !!preview
   const timeAgo = note.updated_at ? formatDistanceToNow(new Date(note.updated_at), { addSuffix: true }) : ''
   const [hovered, setHovered] = useState(false)
 
@@ -453,7 +490,7 @@ function NoteTimelineItem({ note, onFavorite, onPin, onEdit, onDelete, onView, s
         }}
         onClick={() => selectable ? onSelect?.(note.id) : onView?.(note)}
       >
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: preview ? 6 : 0 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: hasPreview ? 6 : 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
             {selectable && (
               <div style={{ width: 16, height: 16, borderRadius: 4, border: `1.5px solid ${selected ? 'var(--blue)' : 'rgba(255,255,255,0.2)'}`, background: selected ? 'var(--blue)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -472,6 +509,9 @@ function NoteTimelineItem({ note, onFavorite, onPin, onEdit, onDelete, onView, s
               <button className="btn-icon" style={{ width: 28, height: 28 }} onClick={() => onFavorite?.(note.id)}>
                 <Star size={14} color={note.is_favorite ? 'var(--yellow)' : 'rgba(255,255,255,0.65)'} fill={note.is_favorite ? 'var(--yellow)' : 'none'} />
               </button>
+              <button className="btn-icon" style={{ width: 28, height: 28 }} onClick={() => onToggleHide?.(note.id)}>
+                {note.is_content_hidden ? <Eye size={14} color="rgba(255,255,255,0.7)" /> : <EyeOff size={14} color="rgba(255,255,255,0.65)" />}
+              </button>
               <button className="btn-icon" style={{ width: 28, height: 28 }} onClick={() => onEdit?.(note)}>
                 <Edit3 size={14} color="rgba(255,255,255,0.65)" />
               </button>
@@ -481,14 +521,13 @@ function NoteTimelineItem({ note, onFavorite, onPin, onEdit, onDelete, onView, s
             </div>
           )}
         </div>
-        {preview && (
-          <p style={{
-            fontSize: 12, lineHeight: 1.6, color: 'var(--text-secondary)',
-            overflow: 'hidden', display: '-webkit-box',
-            WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', margin: 0,
-          }}>
-            {preview}
-          </p>
+        {hasPreview && (
+          <NotePreviewBlock
+            note={note}
+            lines={2}
+            textStyle={{ fontSize: 12, lineHeight: 1.6, color: 'var(--text-secondary)', margin: 0 }}
+            hiddenStyle={{ fontSize: 12, lineHeight: 1.6, color: 'var(--text-secondary)', margin: 0 }}
+          />
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
           <span style={{
@@ -504,7 +543,7 @@ function NoteTimelineItem({ note, onFavorite, onPin, onEdit, onDelete, onView, s
 }
 
 // ── Note Row (list view) ───────────────────────────────────────
-function NoteListRow({ note, onFavorite, onPin, onEdit, onDelete, onView, selectable, selected, onSelect }) {
+function NoteListRow({ note, onFavorite, onPin, onToggleHide, onEdit, onDelete, onView, selectable, selected, onSelect }) {
   const color = note.color || '#FFD60A'
   const timeAgo = note.updated_at ? formatDistanceToNow(new Date(note.updated_at), { addSuffix: true }) : ''
 
@@ -542,6 +581,7 @@ function NoteListRow({ note, onFavorite, onPin, onEdit, onDelete, onView, select
           {note.title}
         </span>
         {note.is_favorite && <Star size={11} color="var(--yellow)" fill="var(--yellow)" style={{ flexShrink: 0 }} />}
+        {note.is_content_hidden && <EyeOff size={11} color="var(--text-quaternary)" style={{ flexShrink: 0 }} />}
         <span className="note-list-meta" style={{
           fontSize: 11, color: 'var(--c-icon-sm)',
           background: 'var(--c-surface)', padding: '2px 8px', borderRadius: 4, flexShrink: 0,
@@ -559,6 +599,9 @@ function NoteListRow({ note, onFavorite, onPin, onEdit, onDelete, onView, select
             <button className="btn-icon" style={{ width: 30, height: 30 }} onClick={e => { e.stopPropagation(); onFavorite?.(note.id) }}>
               <Star size={14} color={note.is_favorite ? 'var(--yellow)' : 'rgba(255,255,255,0.65)'} fill={note.is_favorite ? 'var(--yellow)' : 'none'} />
             </button>
+            <button className="btn-icon" style={{ width: 30, height: 30 }} onClick={e => { e.stopPropagation(); onToggleHide?.(note.id) }}>
+              {note.is_content_hidden ? <Eye size={14} color="rgba(255,255,255,0.7)" /> : <EyeOff size={14} color="rgba(255,255,255,0.65)" />}
+            </button>
             <button className="btn-icon" style={{ width: 30, height: 30 }} onClick={e => { e.stopPropagation(); onEdit?.(note) }}>
               <Edit3 size={14} color="rgba(255,255,255,0.65)" />
             </button>
@@ -573,7 +616,7 @@ function NoteListRow({ note, onFavorite, onPin, onEdit, onDelete, onView, select
 }
 
 // ── Kanban View ───────────────────────────────────────────────
-function NoteKanbanView({ notes, onFavorite, onPin, onEdit, onDelete, onView, selectable, selectedIds, onSelect }) {
+function NoteKanbanView({ notes, onFavorite, onPin, onToggleHide, onEdit, onDelete, onView, selectable, selectedIds, onSelect }) {
   const grouped = notes.reduce((acc, note) => {
     const cat = note.category || 'general'
     if (!acc[cat]) acc[cat] = []
@@ -598,7 +641,8 @@ function NoteKanbanView({ notes, onFavorite, onPin, onEdit, onDelete, onView, se
             {/* Cards */}
             {catNotes.map(note => {
               const noteColor = note.color || colColor
-              const preview = stripMarkdown(note.content)
+              const preview = getNotePreview(note)
+              const hasPreview = note.is_content_hidden || !!preview
               const timeAgo = note.updated_at ? formatDistanceToNow(new Date(note.updated_at), { addSuffix: true }) : ''
               const isSelected = selectedIds?.has(note.id)
               return (
@@ -609,7 +653,7 @@ function NoteKanbanView({ notes, onFavorite, onPin, onEdit, onDelete, onView, se
                   onClick={() => selectable ? onSelect?.(note.id) : onView?.(note)}>
                   <div style={{ padding: '10px 12px' }}>
                     {/* Title */}
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 5, marginBottom: preview ? 7 : 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 5, marginBottom: hasPreview ? 7 : 0 }}>
                       {selectable && (
                         <div style={{ width: 14, height: 14, borderRadius: 3, border: `1.5px solid ${isSelected ? 'var(--blue)' : 'rgba(255,255,255,0.2)'}`, background: isSelected ? 'var(--blue)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 2 }}>
                           {isSelected && <Check size={9} color="white" strokeWidth={3} />}
@@ -620,10 +664,13 @@ function NoteKanbanView({ notes, onFavorite, onPin, onEdit, onDelete, onView, se
                       {note.is_favorite && <Star size={9} color="var(--yellow)" fill="var(--yellow)" style={{ flexShrink: 0, marginTop: 2 }} />}
                     </div>
                     {/* Preview */}
-                    {preview && (
-                      <p style={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '0 0 8px', lineHeight: 1.5, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' }}>
-                        {preview}
-                      </p>
+                    {hasPreview && (
+                      <NotePreviewBlock
+                        note={note}
+                        lines={3}
+                        textStyle={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '0 0 8px', lineHeight: 1.5 }}
+                        hiddenStyle={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '0 0 8px', lineHeight: 1.5 }}
+                      />
                     )}
                     {/* Footer */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4 }} onClick={e => e.stopPropagation()}>
@@ -636,6 +683,9 @@ function NoteKanbanView({ notes, onFavorite, onPin, onEdit, onDelete, onView, se
                           </button>
                           <button className="btn-icon" style={{ width: 22, height: 22 }} onClick={() => onFavorite?.(note.id)}>
                             <Star size={10} color={note.is_favorite ? 'var(--yellow)' : 'rgba(255,255,255,0.3)'} fill={note.is_favorite ? 'var(--yellow)' : 'none'} />
+                          </button>
+                          <button className="btn-icon" style={{ width: 22, height: 22 }} onClick={() => onToggleHide?.(note.id)}>
+                            {note.is_content_hidden ? <Eye size={10} color="rgba(255,255,255,0.5)" /> : <EyeOff size={10} color="rgba(255,255,255,0.3)" />}
                           </button>
                           <button className="btn-icon" style={{ width: 22, height: 22 }} onClick={() => onEdit?.(note)}>
                             <Edit3 size={10} color="rgba(255,255,255,0.3)" />
@@ -945,6 +995,16 @@ export default function NotesPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['notes'] }),
   })
 
+  const hideToggleMut = useMutation({
+    mutationFn: (id) => notesApi.toggleHide(id),
+    onSuccess: (result, id) => {
+      qc.invalidateQueries({ queryKey: ['notes'] })
+      setViewItem(current => current?.id === id ? { ...current, is_content_hidden: result.is_content_hidden } : current)
+      toast.success(result.is_content_hidden ? 'Note content hidden' : 'Note content visible')
+    },
+    onError: (e) => toast.error(e.message),
+  })
+
   const handleSave = (form) => {
     if (editItem?.id) updateMut.mutate({ id: editItem.id, data: form })
     else createMut.mutate(form)
@@ -968,12 +1028,14 @@ export default function NotesPage() {
   const actionProps = isSelectActive ? {
     onFavorite: undefined,
     onPin: undefined,
+    onToggleHide: undefined,
     onEdit: undefined,
     onDelete: undefined,
     onView: undefined,
   } : {
     onFavorite: (id) => favMut.mutate(id),
     onPin: (id) => pinMut.mutate(id),
+    onToggleHide: (id) => hideToggleMut.mutate(id),
     onEdit: openEdit,
     onDelete: (id) => setDeleteConfirm(id),
     onView: (n) => setViewItem(n),
@@ -1212,6 +1274,17 @@ export default function NotesPage() {
           onEdit={() => { openEdit(viewItem); setViewItem(null) }}
           onDelete={() => { setDeleteConfirm(viewItem.id); setViewItem(null) }}
           onToggleFavorite={id => { favMut.mutate(id); setViewItem(v => v ? { ...v, is_favorite: !v.is_favorite } : v) }}
+          headerActions={(
+            <button
+              className="btn-icon"
+              onClick={() => hideToggleMut.mutate(viewItem.id)}
+              style={{ padding: 7 }}
+              title={viewItem.is_content_hidden ? 'Show content' : 'Hide content'}
+            >
+              {viewItem.is_content_hidden ? <Eye size={15} /> : <EyeOff size={15} />}
+            </button>
+          )}
+          contentBlurred={viewItem.is_content_hidden}
           typeLabel="Note"
           typeColor="#FFD60A"
           typeIcon={StickyNote}

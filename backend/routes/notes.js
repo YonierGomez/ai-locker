@@ -12,7 +12,13 @@ async function getTagsFor(db, itemId, itemType) {
 }
 
 function formatNote(n, tags = []) {
-  return { ...n, is_favorite: toBool(n.is_favorite), is_pinned: toBool(n.is_pinned), tags };
+  return {
+    ...n,
+    is_favorite: toBool(n.is_favorite),
+    is_pinned: toBool(n.is_pinned),
+    is_content_hidden: toBool(n.is_content_hidden),
+    tags,
+  };
 }
 
 router.get('/', async (req, res) => {
@@ -54,7 +60,7 @@ router.get('/', async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     const db = getDb();
-    const note = await db('notes').where({ id: req.params.id }).first();
+    const note = await db('notes').where({ id: req.params.id }).whereNull('deleted_at').first();
     if (!note) return res.status(404).json({ error: 'Note not found' });
     const tags = await getTagsFor(db, req.params.id, 'note');
     res.json(formatNote(note, tags));
@@ -141,6 +147,19 @@ router.patch('/:id/pin', async (req, res) => {
     const newPin = note.is_pinned ? 0 : 1;
     await db('notes').where({ id: req.params.id }).update({ is_pinned: newPin });
     res.json({ is_pinned: toBool(newPin) });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.patch('/:id/hide', async (req, res) => {
+  try {
+    const db = getDb();
+    const note = await db('notes').where({ id: req.params.id }).whereNull('deleted_at').first();
+    if (!note) return res.status(404).json({ error: 'Note not found' });
+    await db('notes').where({ id: req.params.id }).update({
+      is_content_hidden: note.is_content_hidden ? 0 : 1,
+      updated_at: new Date().toISOString(),
+    });
+    res.json({ success: true, is_content_hidden: !note.is_content_hidden });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 

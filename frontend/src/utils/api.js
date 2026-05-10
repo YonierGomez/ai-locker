@@ -85,6 +85,7 @@ export const notesApi = {
   update: (id, data) => api.put(`/notes/${id}`, data),
   toggleFavorite: (id) => api.patch(`/notes/${id}/favorite`),
   togglePin: (id) => api.patch(`/notes/${id}/pin`),
+  toggleHide: (id) => api.patch(`/notes/${id}/hide`),
   delete: (id) => api.delete(`/notes/${id}`),
 }
 

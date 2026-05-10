@@ -18,10 +18,19 @@ const TYPES = [
   { value: 'variable',    label: 'Variable',     color: '#8E8E93' },
 ]
 
+const GENERIC_VALUE_LABEL = 'Value'
 const typeColor = (t) => TYPES.find(x => x.value === t)?.color || '#8E8E93'
 const typeLabel = (t) => TYPES.find(x => x.value === t)?.label || t
+const emptyValueRow = () => ({ label: '', value: '' })
+const defaultForm = { label: '', name: '', values: [emptyValueRow()], description: '', type: 'secret' }
 
-const defaultForm = { label: '', name: '', value: '', description: '', type: 'secret' }
+const normalizeValues = (values) => {
+  if (!Array.isArray(values) || values.length === 0) return [emptyValueRow()]
+  return values.map((item) => ({
+    label: typeof item?.label === 'string' && item.label !== GENERIC_VALUE_LABEL ? item.label : '',
+    value: typeof item?.value === 'string' ? item.value : '',
+  }))
+}
 
 function TypeBadge({ type }) {
   const color = typeColor(type)
@@ -37,60 +46,91 @@ function TypeBadge({ type }) {
   )
 }
 
-function RevealValue({ id }) {
-  const [revealed, setRevealed] = useState(false)
-  const [value, setValue] = useState(null)
-  const [copied, setCopied] = useState(false)
+function ValueCountBadge({ count }) {
+  if (!count || count <= 1) return null
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 4,
+      background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)',
+      borderRadius: 999, padding: '2px 8px', fontSize: 11, color: 'var(--text-secondary)', fontWeight: 500,
+    }}>
+      {count} values
+    </span>
+  )
+}
+
+function RevealValue({ id, count = 1 }) {
+  const [values, setValues] = useState([])
+  const [revealed, setRevealed] = useState({})
+  const [copiedIndex, setCopiedIndex] = useState(null)
 
   const { isFetching, refetch } = useQuery({
     queryKey: ['vault-reveal', id],
     queryFn: () => vaultApi.reveal(id),
     enabled: false,
-    onSuccess: (data) => setValue(data.value),
   })
 
-  const handleReveal = async () => {
-    if (!revealed) {
-      const res = await refetch()
-      if (res.data?.value !== undefined) {
-        setValue(res.data.value)
-        setRevealed(true)
-      }
-    } else {
-      setRevealed(false)
-    }
+  const ensureValues = async () => {
+    if (values.length) return values
+    const res = await refetch()
+    const nextValues = normalizeValues(res.data?.values).map(item => ({
+      label: item.label || GENERIC_VALUE_LABEL,
+      value: item.value,
+    }))
+    setValues(nextValues)
+    return nextValues
   }
 
-  const handleCopy = async () => {
-    let val = value
-    if (!val) {
-      const res = await refetch()
-      val = res.data?.value
-    }
-    if (val) {
-      await copyToClipboard(val)
-      setCopied(true)
-      toast.success('Copied to clipboard')
-      setTimeout(() => setCopied(false), 2000)
-    }
+  const handleReveal = async (index) => {
+    const loadedValues = values.length ? values : await ensureValues()
+    if (!loadedValues[index]) return
+    setRevealed(prev => ({ ...prev, [index]: !prev[index] }))
   }
+
+  const handleCopy = async (index) => {
+    const loadedValues = values.length ? values : await ensureValues()
+    const val = loadedValues[index]?.value
+    if (!val) return
+    await copyToClipboard(val)
+    setCopiedIndex(index)
+    toast.success('Copied to clipboard')
+    setTimeout(() => setCopiedIndex(current => current === index ? null : current), 2000)
+  }
+
+  const displayValues = values.length
+    ? values
+    : Array.from({ length: Math.max(count || 1, 1) }, () => ({ label: GENERIC_VALUE_LABEL, value: '' }))
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 }}>
-      <div style={{
-        flex: 1, fontFamily: 'monospace', fontSize: 12,
-        background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
-        borderRadius: 6, padding: '5px 10px', color: revealed ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.3)',
-        letterSpacing: revealed ? 'normal' : 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-      }}>
-        {isFetching ? '…' : revealed && value ? value : '••••••••••••'}
-      </div>
-      <button className="btn-icon" onClick={handleReveal} title={revealed ? 'Hide' : 'Reveal'}>
-        {revealed ? <EyeOff size={13} /> : <Eye size={13} />}
-      </button>
-      <button className="btn-icon" onClick={handleCopy} title="Copy value" style={{ color: copied ? '#30D158' : undefined }}>
-        {copied ? <Check size={13} /> : <Copy size={13} />}
-      </button>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+      {displayValues.map((item, index) => {
+        const shouldShowLabel = displayValues.length > 1 || (item.label && item.label !== GENERIC_VALUE_LABEL)
+        return (
+          <div key={`${id}-${index}`} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+            {shouldShowLabel && (
+              <span style={{ fontSize: 10, color: 'var(--text-quaternary)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.4 }}>
+                {item.label || `Value ${index + 1}`}
+              </span>
+            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{
+                flex: 1, fontFamily: 'monospace', fontSize: 12,
+                background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)',
+                borderRadius: 6, padding: '5px 10px', color: revealed[index] ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.3)',
+                letterSpacing: revealed[index] ? 'normal' : 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+              }}>
+                {isFetching && !values.length ? '…' : revealed[index] && values[index]?.value ? values[index].value : '••••••••••••'}
+              </div>
+              <button className="btn-icon" onClick={() => handleReveal(index)} title={revealed[index] ? 'Hide' : 'Reveal'}>
+                {revealed[index] ? <EyeOff size={13} /> : <Eye size={13} />}
+              </button>
+              <button className="btn-icon" onClick={() => handleCopy(index)} title="Copy value" style={{ color: copiedIndex === index ? '#30D158' : undefined }}>
+                {copiedIndex === index ? <Check size={13} /> : <Copy size={13} />}
+              </button>
+            </div>
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -103,7 +143,8 @@ export default function VaultPage() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editItem, setEditItem] = useState(null)
   const [form, setForm] = useState(defaultForm)
-  const [showValue, setShowValue] = useState(false)
+  const [showValues, setShowValues] = useState([true])
+  const [loadingValues, setLoadingValues] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState(null)
   const [selectMode, setSelectMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState(new Set())
@@ -151,33 +192,88 @@ export default function VaultPage() {
     } catch (err) { toast.error(err.message) } finally { setBulkDeleting(false) }
   }
 
-  const openCreate = () => { setEditItem(null); setForm(defaultForm); setShowValue(true); setModalOpen(true) }
-  const openEdit = (e) => {
-    setEditItem(e)
-    setForm({ label: e.label, name: e.name, value: '', description: e.description || '', type: e.type })
-    setShowValue(false)
+  const openCreate = () => {
+    setEditItem(null)
+    setForm(defaultForm)
+    setShowValues([true])
+    setLoadingValues(false)
     setModalOpen(true)
   }
-  const closeModal = () => { setModalOpen(false); setEditItem(null); setForm(defaultForm); setShowValue(false) }
+
+  const openEdit = async (entry) => {
+    setEditItem(entry)
+    setForm({ label: entry.label, name: entry.name, values: [emptyValueRow()], description: entry.description || '', type: entry.type })
+    setShowValues([false])
+    setLoadingValues(true)
+    setModalOpen(true)
+    try {
+      const revealed = await vaultApi.reveal(entry.id)
+      const nextValues = normalizeValues(revealed.values)
+      setForm({ label: entry.label, name: entry.name, values: nextValues, description: entry.description || '', type: entry.type })
+      setShowValues(nextValues.map(() => false))
+    } catch (err) {
+      toast.error(err.message)
+      closeModal()
+    } finally {
+      setLoadingValues(false)
+    }
+  }
+
+  const closeModal = () => {
+    setModalOpen(false)
+    setEditItem(null)
+    setForm(defaultForm)
+    setShowValues([true])
+    setLoadingValues(false)
+  }
+
+  const updateValueRow = (index, field, value) => {
+    setForm(current => ({
+      ...current,
+      values: current.values.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item),
+    }))
+  }
+
+  const addValueRow = () => {
+    setForm(current => ({ ...current, values: [...current.values, emptyValueRow()] }))
+    setShowValues(current => [...current, false])
+  }
+
+  const removeValueRow = (index) => {
+    if (form.values.length === 1) return
+    setForm(current => ({ ...current, values: current.values.filter((_, itemIndex) => itemIndex !== index) }))
+    setShowValues(current => current.filter((_, itemIndex) => itemIndex !== index))
+  }
+
+  const toggleValueVisibility = (index) => {
+    setShowValues(current => current.map((visible, itemIndex) => itemIndex === index ? !visible : visible))
+  }
 
   const handleSubmit = () => {
     if (!form.label.trim()) return toast.error('Label is required')
-    if (!editItem && !form.value.trim()) return toast.error('Value is required')
+
+    const values = form.values
+      .map(item => ({ label: item.label.trim(), value: item.value }))
+      .filter(item => item.value.trim())
+
+    if (!values.length) return toast.error('At least one value is required')
+    if (values.length > 1 && values.some(item => !item.label)) return toast.error('Add a label for each value')
+
     const payload = {
       label: form.label.trim(),
       name: form.name.trim() || form.label.trim(),
       description: form.description.trim(),
       type: form.type,
-      ...(form.value.trim() ? { value: form.value } : {}),
+      values: values.map(item => ({ label: item.label || GENERIC_VALUE_LABEL, value: item.value })),
     }
+
     if (editItem) updateMutation.mutate({ id: editItem.id, data: payload })
     else createMutation.mutate(payload)
   }
 
-  const isBusy = createMutation.isPending || updateMutation.isPending
+  const isBusy = createMutation.isPending || updateMutation.isPending || loadingValues
   const isSelectActive = selectMode || selectedIds.size > 0
 
-  // Auto-generate name from label
   const handleLabelChange = (val) => {
     setForm(f => ({
       ...f,
@@ -190,7 +286,6 @@ export default function VaultPage() {
 
   return (
     <div className="page-content">
-      {/* Toolbar */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
         <div className="search-bar" style={{ flex: 1, minWidth: 200 }}>
           <Search size={15} color="var(--text-tertiary)" />
@@ -214,9 +309,9 @@ export default function VaultPage() {
             </button>
           ))}
         </div>
-        <button className="btn btn-primary" onClick={openCreate}><Plus size={15} /> New Entry</button>      </div>
+        <button className="btn btn-primary" onClick={openCreate}><Plus size={15} /> New Entry</button>
+      </div>
 
-      {/* Bulk actions */}
       {selectedIds.size > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', marginBottom: 14, background: 'color-mix(in srgb, var(--blue) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--blue) 25%, transparent)', borderRadius: 12, flexWrap: 'wrap' }}>
           <Check size={14} color="var(--blue-light)" />
@@ -230,7 +325,6 @@ export default function VaultPage() {
         </div>
       )}
 
-      {/* Type filter chips */}
       <div className="filter-bar" style={{ marginBottom: 20 }}>
         <button className={`filter-chip ${!filterType ? 'active' : ''}`} onClick={() => setFilterType('')}>All</button>
         {TYPES.map(t => (
@@ -242,7 +336,6 @@ export default function VaultPage() {
         ))}
       </div>
 
-      {/* Content */}
       {isLoading ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
       ) : entries.length === 0 ? (
@@ -252,7 +345,6 @@ export default function VaultPage() {
           <div className="empty-state-desc">{search || filterType ? 'Try adjusting your filters' : 'Store API keys, tokens, secrets and variables securely'}</div>
           {!search && !filterType && <button className="btn btn-primary" onClick={openCreate} style={{ marginTop: 8 }}><Plus size={15} /> Add Entry</button>}
         </div>
-
       ) : viewMode === 'list' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {entries.map(entry => {
@@ -274,14 +366,17 @@ export default function VaultPage() {
                   <KeyRound size={12} color={color} />
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ fontSize: 13, fontWeight: 500 }}>{entry.label}</span>
-                  {entry.description && <span style={{ fontSize: 11, color: 'var(--text-quaternary)', marginLeft: 8 }}>{entry.description}</span>}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 13, fontWeight: 500 }}>{entry.label}</span>
+                    <ValueCountBadge count={entry.values_count} />
+                  </div>
+                  {entry.description && <span style={{ fontSize: 11, color: 'var(--text-quaternary)' }}>{entry.description}</span>}
                 </div>
                 <code style={{ fontSize: 11, color: 'var(--text-quaternary)', background: 'var(--c-surface)', padding: '2px 8px', borderRadius: 4, flexShrink: 0 }}>{`{{${entry.name}}}`}</code>
                 <TypeBadge type={entry.type} />
                 {!isSelectActive && (
-                  <div style={{ flexShrink: 0, minWidth: 180 }} onClick={e => e.stopPropagation()}>
-                    <RevealValue id={entry.id} />
+                  <div style={{ flexShrink: 0, minWidth: 220 }} onClick={e => e.stopPropagation()}>
+                    <RevealValue id={entry.id} count={entry.values_count} />
                   </div>
                 )}
                 {entry.is_favorite && <Star size={11} color="var(--yellow)" fill="var(--yellow)" />}
@@ -299,7 +394,6 @@ export default function VaultPage() {
             )
           })}
         </div>
-
       ) : viewMode === 'table' ? (
         <div className="glass-card" style={{ padding: 0, overflow: 'hidden' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -333,11 +427,12 @@ export default function VaultPage() {
                       </td>
                     )}
                     <td style={{ padding: '10px 14px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                         <div style={{ width: 24, height: 24, borderRadius: 6, background: `${color}18`, border: `1px solid ${color}30`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                           <KeyRound size={11} color={color} />
                         </div>
                         <span style={{ fontSize: 13, fontWeight: 500 }}>{entry.label}</span>
+                        <ValueCountBadge count={entry.values_count} />
                         {entry.is_favorite && <Star size={10} color="var(--yellow)" fill="var(--yellow)" />}
                       </div>
                       {entry.description && <div style={{ fontSize: 11, color: 'var(--text-quaternary)', marginTop: 2, paddingLeft: 32 }}>{entry.description}</div>}
@@ -346,7 +441,7 @@ export default function VaultPage() {
                       <code style={{ fontSize: 11, color: 'var(--text-tertiary)', background: 'var(--c-surface)', padding: '2px 7px', borderRadius: 4 }}>{`{{${entry.name}}}`}</code>
                     </td>
                     <td style={{ padding: '10px 14px' }}><TypeBadge type={entry.type} /></td>
-                    <td style={{ padding: '10px 14px', minWidth: 200 }}><RevealValue id={entry.id} /></td>
+                    <td style={{ padding: '10px 14px', minWidth: 220 }}><RevealValue id={entry.id} count={entry.values_count} /></td>
                     <td style={{ padding: '10px 14px', fontSize: 11, color: 'var(--text-quaternary)', whiteSpace: 'nowrap' }}>
                       {entry.updated_at ? formatDistanceToNow(new Date(entry.updated_at), { addSuffix: true }) : ''}
                     </td>
@@ -365,9 +460,7 @@ export default function VaultPage() {
             </tbody>
           </table>
         </div>
-
       ) : (
-        /* Cards view */
         <div className="cards-grid">
           {entries.map(entry => {
             const isSelected = selectedIds.has(entry.id)
@@ -387,7 +480,10 @@ export default function VaultPage() {
                     <KeyRound size={14} color={color} />
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entry.label}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entry.label}</div>
+                      <ValueCountBadge count={entry.values_count} />
+                    </div>
                     <div style={{ fontSize: 11, color: 'var(--text-quaternary)', fontFamily: 'monospace', marginTop: 1 }}>{`{{${entry.name}}}`}</div>
                   </div>
                   {!isSelectActive && (
@@ -401,8 +497,10 @@ export default function VaultPage() {
                   )}
                 </div>
                 {entry.description && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 8, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entry.description}</div>}
-                <div style={{ marginTop: 8 }}><TypeBadge type={entry.type} /></div>
-                {!isSelectActive && <RevealValue id={entry.id} />}
+                <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <TypeBadge type={entry.type} />
+                </div>
+                {!isSelectActive && <RevealValue id={entry.id} count={entry.values_count} />}
                 <div style={{ marginTop: 10 }}>
                   <span style={{ fontSize: 11, color: 'var(--text-quaternary)' }}>
                     {entry.updated_at ? formatDistanceToNow(new Date(entry.updated_at), { addSuffix: true }) : ''}
@@ -414,7 +512,6 @@ export default function VaultPage() {
         </div>
       )}
 
-      {/* Create / Edit Modal */}
       <Modal isOpen={modalOpen} onClose={closeModal} title={editItem ? 'Edit Entry' : 'New Vault Entry'} size="md">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -453,27 +550,65 @@ export default function VaultPage() {
           </div>
 
           <div className="form-group">
-            <label className="form-label">
-              {editItem ? 'New value' : 'Value *'}
-              {editItem && <span style={{ color: 'var(--text-quaternary)', fontWeight: 400 }}> — leave blank to keep current</span>}
-            </label>
-            <div style={{ position: 'relative' }}>
-              <input
-                className="form-input"
-                type={showValue ? 'text' : 'password'}
-                placeholder={editItem ? '(unchanged)' : 'sk-...'}
-                value={form.value}
-                onChange={e => setForm(f => ({ ...f, value: e.target.value }))}
-                style={{ fontFamily: 'monospace', paddingRight: 36 }}
-                autoComplete="off"
-              />
-              <button
-                onClick={() => setShowValue(v => !v)}
-                style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-quaternary)', padding: 2 }}
-              >
-                {showValue ? <EyeOff size={13} /> : <Eye size={13} />}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 8 }}>
+              <label className="form-label" style={{ marginBottom: 0 }}>Values *</label>
+              <button className="btn btn-glass btn-sm" onClick={addValueRow} style={{ gap: 6 }}>
+                <Plus size={12} /> Add value
               </button>
             </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {form.values.map((item, index) => (
+                <div key={index} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 180px) minmax(0, 1fr) auto', gap: 10, alignItems: 'end' }}>
+                  <div>
+                    <label className="form-label" style={{ fontSize: 10 }}>
+                      Label {form.values.length > 1 ? '*' : <span style={{ color: 'var(--text-quaternary)', fontWeight: 400 }}>(optional)</span>}
+                    </label>
+                    <input
+                      className="form-input"
+                      placeholder="e.g. Access Key"
+                      value={item.label}
+                      onChange={e => updateValueRow(index, 'label', e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="form-label" style={{ fontSize: 10 }}>Value *</label>
+                    <div style={{ position: 'relative' }}>
+                      <input
+                        className="form-input"
+                        type={showValues[index] ? 'text' : 'password'}
+                        placeholder="sk-..."
+                        value={item.value}
+                        onChange={e => updateValueRow(index, 'value', e.target.value)}
+                        style={{ fontFamily: 'monospace', paddingRight: 36 }}
+                        autoComplete="off"
+                      />
+                      <button
+                        onClick={() => toggleValueVisibility(index)}
+                        style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-quaternary)', padding: 2 }}
+                      >
+                        {showValues[index] ? <EyeOff size={13} /> : <Eye size={13} />}
+                      </button>
+                    </div>
+                  </div>
+                  <button
+                    className="btn-icon"
+                    onClick={() => removeValueRow(index)}
+                    disabled={form.values.length === 1}
+                    title={form.values.length === 1 ? 'At least one value is required' : 'Remove value'}
+                    style={{ width: 34, height: 34, opacity: form.values.length === 1 ? 0.45 : 1 }}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {loadingValues && (
+              <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 8 }}>
+                Loading current values…
+              </div>
+            )}
           </div>
 
           <div className="form-group">
@@ -490,7 +625,6 @@ export default function VaultPage() {
         </div>
       </Modal>
 
-      {/* Delete Confirm */}
       <Modal isOpen={!!deleteConfirm} onClose={() => setDeleteConfirm(null)} title="Delete Entry" size="sm">
         <p style={{ color: 'var(--text-secondary)', marginBottom: 20 }}>
           Delete <strong style={{ color: 'var(--text-primary)' }}>{deleteConfirm?.label}</strong>? This can't be undone.
