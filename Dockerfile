@@ -1,5 +1,5 @@
 # ── Stage 1: Build frontend ──────────────────────────────────
-FROM node:alpine AS frontend-builder
+FROM node:22-alpine AS frontend-builder
 
 WORKDIR /app/frontend
 
@@ -10,7 +10,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # ── Stage 2: Production image ─────────────────────────────────
-FROM node:alpine AS production
+FROM node:22-alpine AS production
 
 # Install wget for healthcheck
 RUN apk add --no-cache wget
