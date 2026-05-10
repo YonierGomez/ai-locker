@@ -1,5 +1,5 @@
 # ── Stage 1: Build frontend ──────────────────────────────────
-FROM node:22-alpine AS frontend-builder
+FROM node:alpine AS frontend-builder
 
 WORKDIR /app/frontend
 
@@ -9,17 +9,26 @@ RUN npm install --legacy-peer-deps
 COPY frontend/ ./
 RUN npm run build
 
-# ── Stage 2: Production image ─────────────────────────────────
-FROM node:22-alpine AS production
+# ── Stage 2: Build backend (compile native modules) ───────────
+FROM node:alpine AS backend-builder
+
+RUN apk add --no-cache python3 make g++
+
+WORKDIR /app
+
+COPY backend/package.json ./
+RUN npm install --omit=dev
+
+# ── Stage 3: Production image ─────────────────────────────────
+FROM node:alpine AS production
 
 # Install wget for healthcheck
 RUN apk add --no-cache wget
 
 WORKDIR /app
 
-# Install backend dependencies
-COPY backend/package.json ./
-RUN npm install --omit=dev
+# Copy pre-built backend dependencies (with compiled native modules)
+COPY --from=backend-builder /app/node_modules ./node_modules
 
 # Copy backend source
 COPY backend/ ./
