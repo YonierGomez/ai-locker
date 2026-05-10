@@ -21,7 +21,7 @@ function hasMarkdown(text) {
   return /[#*`_\[\]>~\-]{1,}/.test(text)
 }
 
-export default function DetailModal({ item, onClose, onEdit, onDelete, onToggleFavorite, typeLabel, typeColor, typeIcon: TypeIcon, maxWidth, showTokens = true }) {
+export default function DetailModal({ item, onClose, onEdit, onDelete, onToggleFavorite, typeLabel, typeColor, typeIcon: TypeIcon, maxWidth, showTokens = true, headerActions = null, contentBlurred = false }) {
   const [copied, setCopied] = useState(false)
   const [renderMd, setRenderMd] = useState(true)
   const [maximized, setMaximized] = useState(false)
@@ -189,6 +189,7 @@ export default function DetailModal({ item, onClose, onEdit, onDelete, onToggleF
             )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            {headerActions}
             <button
               onClick={() => onToggleFavorite?.(item.id)}
               style={{
@@ -252,37 +253,47 @@ export default function DetailModal({ item, onClose, onEdit, onDelete, onToggleF
                   )}
                 </div>
               </div>
-              <div style={{ overflow: 'hidden' }}>
-                {isJsonContent ? (
-                  <SyntaxHighlighter
-                    style={jsonStyle}
-                    language="json"
-                    PreTag="div"
-                    customStyle={{
-                      margin: 0,
-                      borderRadius: 0,
-                      fontSize: 13,
-                      lineHeight: 1.65,
-                      background: 'transparent',
-                      padding: '16px 18px',
-                    }}
-                  >
-                    {displayContent}
-                  </SyntaxHighlighter>
-                ) : renderMd && contentHasMd ? (
-                  <div style={{ padding: '16px 18px', lineHeight: 1.6 }}>
-                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={mdComponents}>
-                      {item.content}
-                    </ReactMarkdown>
-                  </div>
-                ) : (
-                  <pre style={{
-                    fontSize: 13, lineHeight: 1.7, color: 'var(--text-secondary)',
-                    fontFamily: (item.command || item.config) ? 'var(--font-mono)' : 'var(--font-sans)',
-                    whiteSpace: 'pre-wrap', wordBreak: 'break-word', margin: 0, padding: '16px 18px',
+              <div style={{ overflow: 'hidden', position: 'relative' }}>
+                <div style={contentBlurred ? { filter: 'blur(6px)', userSelect: 'none', pointerEvents: 'none' } : undefined}>
+                  {isJsonContent ? (
+                    <SyntaxHighlighter
+                      style={jsonStyle}
+                      language="json"
+                      PreTag="div"
+                      customStyle={{
+                        margin: 0,
+                        borderRadius: 0,
+                        fontSize: 13,
+                        lineHeight: 1.65,
+                        background: 'transparent',
+                        padding: '16px 18px',
+                      }}
+                    >
+                      {displayContent}
+                    </SyntaxHighlighter>
+                  ) : renderMd && contentHasMd ? (
+                    <div style={{ padding: '16px 18px', lineHeight: 1.6 }}>
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={mdComponents}>
+                        {item.content}
+                      </ReactMarkdown>
+                    </div>
+                  ) : (
+                    <pre style={{
+                      fontSize: 13, lineHeight: 1.7, color: 'var(--text-secondary)',
+                      fontFamily: (item.command || item.config) ? 'var(--font-mono)' : 'var(--font-sans)',
+                      whiteSpace: 'pre-wrap', wordBreak: 'break-word', margin: 0, padding: '16px 18px',
+                    }}>
+                      {displayContent}
+                    </pre>
+                  )}
+                </div>
+                {contentBlurred && (
+                  <div style={{
+                    position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    color: 'var(--text-secondary)', fontSize: 14, fontWeight: 600, letterSpacing: 0.4, pointerEvents: 'none',
                   }}>
-                    {displayContent}
-                  </pre>
+                    ••••• •••• •••••
+                  </div>
                 )}
               </div>
             </div>

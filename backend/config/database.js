@@ -251,6 +251,7 @@ async function initDatabase() {
     t.string('color').defaultTo('#FFD60A');
     t.integer('is_favorite').defaultTo(0);
     t.integer('is_pinned').defaultTo(0);
+    t.integer('is_content_hidden').defaultTo(0);
     t.string('created_at');
     t.string('updated_at');
     t.string('deleted_at');
@@ -303,6 +304,10 @@ async function initDatabase() {
     const has = await db.schema.hasColumn(table, 'deleted_at');
     if (!has) await db.schema.alterTable(table, t => t.string('deleted_at').nullable());
   }
+
+  // Migrate notes: add is_content_hidden if missing
+  const hasHidden = await db.schema.hasColumn('notes', 'is_content_hidden');
+  if (!hasHidden) await db.schema.alterTable('notes', t => t.integer('is_content_hidden').defaultTo(0));
 
   // Default settings
   const defaults = [
